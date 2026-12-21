@@ -241,6 +241,7 @@ final class Uygulama: NSObject, NSApplicationDelegate {
 // `--resim <klasör>`: pencereyi açık ve koyu temada PNG olarak çizer (görsel denetim için; menü çubuğu açılmaz)
 if let i = CommandLine.arguments.firstIndex(of: "--resim"), i + 1 < CommandLine.arguments.count, let o = bataryaOku() {
     let klasor = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+    MainActor.assumeIsolated {
     for (ad, gorunum) in [("acik", NSAppearance.Name.aqua), ("koyu", NSAppearance.Name.darkAqua)] {
         NSAppearance(named: gorunum)!.performAsCurrentDrawingAppearance {
             let r = ImageRenderer(content: Pencere(o: o, gun: ozet(son: 24 * 3600)) {}
@@ -252,6 +253,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--resim"), i + 1 < CommandLine.
                 try? png.write(to: klasor.appendingPathComponent("pencere-\(ad).png"))
             }
         }
+    }
     }
     exit(0)
 }
