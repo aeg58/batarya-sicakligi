@@ -5,6 +5,7 @@
 
 import AppKit
 import IOKit
+import SwiftUI
 
 let olcumAraligi: TimeInterval = 15 * 60
 let kayitKlasoru = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".batarya")
@@ -102,17 +103,102 @@ if CommandLine.arguments.contains("--olc") {
     exit(0)
 }
 
+// ---- açılır pencere (SwiftUI) ------------------------------------------------------------
+struct Pencere: View {
+    let o: Okuma
+    let gun: (ort: Double, enYuksek: Double, n: Int)?
+    let cik: () -> Void
+
+    private var dusuk: Double { Double(o.omurEnDusuk ?? 10) }
+    private var yuksek: Double { Double(max(o.omurEnYuksek ?? 45, Int(o.sicaklik.rounded(.up)))) }
+    private func oran(_ d: Double) -> Double { yuksek > dusuk ? min(max((d - dusuk) / (yuksek - dusuk), 0), 1) : 0.5 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Batarya").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+                Spacer()
+                Button(action: cik) { Image(systemName: "power").font(.system(size: 11, weight: .semibold)) }
+                    .buttonStyle(.plain).foregroundStyle(.tertiary).help("Çık")
+                    .accessibilityLabel("Uygulamadan çık")
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(derece(o.sicaklik)).font(.system(size: 46, weight: .semibold, design: .rounded)).monospacedDigit()
+                Text("°C").font(.system(size: 20, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Batarya sıcaklığı \(derece(o.sicaklik)) derece")
+
+            // Şerit: bataryanın ömür boyu en düşük → en yüksek aralığı; işaret = şimdi, ince çizgi = ömür ortalaması
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(LinearGradient(colors: [Color(red: 0.36, green: 0.66, blue: 0.90),
+                                                           Color(red: 0.56, green: 0.86, blue: 0.72),
+                                                           Color(red: 0.95, green: 0.79, blue: 0.41),
+                                                           Color(red: 1.00, green: 0.44, blue: 0.35)],
+                                                  startPoint: .leading, endPoint: .trailing))
+                        .frame(height: 8)
+                    if let a = o.omurOrtalama {
+                        Rectangle().fill(.white.opacity(0.9)).frame(width: 2, height: 8)
+                            .offset(x: g.size.width * oran(a) - 1)
+                    }
+                    Circle().fill(.primary).frame(width: 14, height: 14)
+                        .overlay(Circle().stroke(.background, lineWidth: 2))
+                        .offset(x: g.size.width * oran(o.sicaklik) - 7)
+                }
+            }
+            .frame(height: 14)
+            .accessibilityHidden(true)
+            HStack {
+                Text("\(Int(dusuk))°"); Spacer()
+                if let a = o.omurOrtalama { Text("ort. \(derece(a))°") }
+                Spacer(); Text("\(Int(yuksek))°")
+            }
+            .font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit().padding(.top, -8)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Bataryanın ömür boyu aralığı \(Int(dusuk)) ile \(Int(yuksek)) derece")
+
+            HStack(alignment: .top, spacing: 10) {
+                Kutu(baslik: "24 saat en çok", deger: gun.map { "\(derece($0.enYuksek))°" } ?? "ölçülüyor")
+                Kutu(baslik: "Kapasite", deger: (o.kapasite != nil && (o.tasarim ?? 0) > 0)
+                     ? "%\(Int((Double(o.kapasite!) / Double(o.tasarim!) * 100).rounded()))" : "–")
+            }
+        }
+        .padding(18)
+        .frame(width: 272)
+    }
+}
+
+struct Kutu: View {
+    let baslik: String
+    let deger: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(baslik).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(deger).font(.system(size: 15, weight: .semibold, design: .rounded)).monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .lineLimit(1)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 9).fill(.quaternary.opacity(0.5)))
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // ---- menü çubuğu --------------------------------------------------------------------------
-final class Uygulama: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class Uygulama: NSObject, NSApplicationDelegate {
     var oge: NSStatusItem!
     var zamanlayici: Timer?
     var son: Okuma?
+    let acilir = NSPopover()
 
     func applicationDidFinishLaunching(_ n: Notification) {
         oge = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        let menu = NSMenu()
-        menu.delegate = self
-        oge.menu = menu
+        oge.autosaveName = "BataryaSicakligi"  // ⌘ ile sürüklenen yer hatırlansın
+        oge.button?.target = self
+        oge.button?.action = #selector(tiklandi)
+        acilir.behavior = .transient  // dışarı tıklayınca kapanır
+        acilir.animates = true
         olc()
         zamanlayici = Timer.scheduledTimer(withTimeInterval: olcumAraligi, repeats: true) { [weak self] _ in self?.olc() }
         zamanlayici?.tolerance = 60  // sistem uyandırmaları birleştirebilsin (enerji)
@@ -121,6 +207,19 @@ final class Uygulama: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func uyandi() { olc() }
+
+    @objc func tiklandi() {
+        if acilir.isShown { acilir.performClose(nil); return }
+        olc()
+        guard let o = son, let b = oge.button else { return }
+        acilir.contentViewController = NSHostingController(rootView: Pencere(o: o, gun: ozet(son: 24 * 3600)) {
+            NSApp.terminate(nil)
+        })
+        acilir.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
+        acilir.contentViewController?.view.window?.makeKey()
+    }
+
+    @objc func kapat() { acilir.performClose(nil) }
 
     func olc() {
         guard let o = bataryaOku() else { oge.button?.title = "–°"; return }
@@ -137,30 +236,24 @@ final class Uygulama: NSObject, NSApplicationDelegate, NSMenuDelegate {
         oge.button?.setAccessibilityLabel("Batarya sıcaklığı \(derece(o.sicaklik)) derece"
                                           + (yakin ? ", bataryanın şimdiye kadarki en yükseğine yakın" : ""))
     }
+}
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        olc()
-        menu.removeAllItems()
-        func satir(_ s: String) { let m = NSMenuItem(title: s, action: nil, keyEquivalent: ""); m.isEnabled = false; menu.addItem(m) }
-        guard let o = son else { satir("Batarya okunamadı"); return }
-        satir("Batarya sıcaklığı: \(derece(o.sicaklik)) °C")
-        satir(o.sarjOluyor ? "Şarj oluyor" : (o.adaptor ? "Şarj olmuyor · adaptör takılı" : "Bataryadan çalışıyor"))
-        menu.addItem(.separator())
-        if let g = ozet(son: 24 * 3600) { satir("Son 24 saat: ort. \(derece(g.ort)) · en yüksek \(derece(g.enYuksek)) °C") }
-        if let h = ozet(son: 21 * 24 * 3600) { satir("Son 3 hafta: ort. \(derece(h.ort)) · en yüksek \(derece(h.enYuksek)) °C (\(sayi(h.n)) ölçüm)") }
-        if let a = o.omurOrtalama { satir("Ömür boyu ortalama: \(derece(a)) °C") }
-        if let d = o.omurEnDusuk, let y = o.omurEnYuksek { satir("Ömür boyu en düşük / en yüksek: \(d) / \(y) °C") }
-        if let n = o.omurOlcum { satir("Bataryanın ölçüm sayısı: \(sayi(n))") }
-        if let k = o.kapasite, let t = o.tasarim, t > 0 {
-            satir("Kapasite: \(sayi(k)) / \(sayi(t)) mAh · %\(derece(Double(k) / Double(t) * 100))")
+// `--resim <klasör>`: pencereyi açık ve koyu temada PNG olarak çizer (görsel denetim için; menü çubuğu açılmaz)
+if let i = CommandLine.arguments.firstIndex(of: "--resim"), i + 1 < CommandLine.arguments.count, let o = bataryaOku() {
+    let klasor = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+    for (ad, gorunum) in [("acik", NSAppearance.Name.aqua), ("koyu", NSAppearance.Name.darkAqua)] {
+        NSAppearance(named: gorunum)!.performAsCurrentDrawingAppearance {
+            let r = ImageRenderer(content: Pencere(o: o, gun: ozet(son: 24 * 3600)) {}
+                .background(ad == "koyu" ? Color(white: 0.17) : Color(white: 0.97))
+                .environment(\.colorScheme, ad == "koyu" ? .dark : .light))
+            r.scale = 2
+            if let img = r.nsImage, let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+               let png = rep.representation(using: .png, properties: [:]) {
+                try? png.write(to: klasor.appendingPathComponent("pencere-\(ad).png"))
+            }
         }
-        if let c = o.dongu { satir("Şarj döngüsü: \(c)") }
-        menu.addItem(.separator())
-        satir("Apple'ın ortam önerisi: 10–35 °C, ideal 16–22 °C")
-        menu.addItem(.separator())
-        let cik = NSMenuItem(title: "Çık", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        menu.addItem(cik)
     }
+    exit(0)
 }
 
 let app = NSApplication.shared

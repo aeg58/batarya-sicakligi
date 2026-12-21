@@ -1,10 +1,13 @@
 # Batarya Sıcaklığı
 
-macOS menü çubuğunda MacBook bataryasının anlık sıcaklığını gösteren küçük bir uygulama. Tıklayınca son 24 saatin ve son
-3 haftanın özeti, bataryanın kendi tuttuğu ömür boyu kayıtları, kapasite ve şarj döngüsü görünür.
+macOS menü çubuğunda MacBook bataryasının anlık sıcaklığını gösteren küçük bir uygulama. Tıklayınca açılan pencerede
+büyük sıcaklık, bataryanın kendi kaydettiği ömür boyu aralık (en düşük → en yüksek, ortalama), son 24 saatin en yükseği
+ve kapasite görünür.
 
-- **Hafif:** Swift, yalnız AppKit ve IOKit; dışarıdan hiçbir paket yok. Paket 104 KB. Apple M3'te ölçüldü: bellek ayak izi
-  ~13,5 MB, boşta işlemci %0. 15 dakikada bir ölçer (zamanlayıcı toleransı 60 sn: sistem uyandırmaları birleştirebilir),
+<img src="docs/pencere-acik.png" width="272" alt="Açık temada pencere"> <img src="docs/pencere-koyu.png" width="272" alt="Koyu temada pencere">
+
+- **Hafif:** Swift, yalnız Apple'ın kendi çerçeveleri (AppKit, SwiftUI, IOKit); dışarıdan hiçbir paket yok. Paket 140 KB.
+  Apple M3'te ölçüldü: bellek ayak izi ~14 MB, boşta işlemci %0. 15 dakikada bir ölçer (zamanlayıcı toleransı 60 sn: sistem uyandırmaları birleştirebilir),
   Mac uykudan uyanınca bir kez daha.
 - **İzin istemez:** veri IOKit `AppleSmartBattery › BatteryData`'dan okunur, yönetici izni gerekmez.
 - **Veri Mac'te kalır:** ölçümler `~/.batarya/olcumler.csv` dosyasına yazılır, hiçbir yere gönderilmez.
@@ -47,8 +50,13 @@ olur; sayı her zaman yazılıdır (renk tek başına anlam taşımaz).
 
 ## Erişilebilirlik
 
-Menü öğesinin ekran okuyucu etiketi "Batarya sıcaklığı 32,6 derece"dir. Menü klavyeyle açılır (Ctrl+F8 ile menü
-çubuğuna geçiş). Rakamlar sabit genişlikte yazılır, değer değişince menü çubuğu kaymaz.
+Menü öğesinin ve penceredeki büyük değerin ekran okuyucu etiketi "Batarya sıcaklığı 32,6 derece"dir; renkli şerit ekran
+okuyucuya aralık olarak okunur. Rakamlar sabit genişlikte yazılır, değer değişince menü çubuğu kaymaz.
+
+## Menü çubuğu kalabalıksa
+
+Çentikli MacBook'larda menü çubuğuna sığmayan simgeler çentiğin altında kalır. Öğeyi **⌘ tuşuna basılı tutup sürükleyerek**
+saate yakın bir yere taşıyın; yeri hatırlanır.
 
 ## Lisans
 
